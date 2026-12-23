@@ -1,4 +1,28 @@
-# Plane Radar
+# Plane Radar — Dual Screen
+
+Fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) (MIT) for an **ESP32-WROOM-32 DevKit (30-pin)** with **two** 1.28″ GC9A01 displays: one shows the radar, the other a clock with rotating aircraft details. The dual-screen code was written with AI assistance (Claude).
+
+Wiring is the same as [SkyOrb](https://github.com/GulfCoastMaker/SkyOrb):
+
+| Display pin | Radar screen | Clock screen |
+|-------------|--------------|--------------|
+| VCC | 3.3V | 3.3V |
+| GND | GND | GND |
+| SCL | D18 | D18 (shared) |
+| SDA | D23 | D23 (shared) |
+| RES | D4 | D21 |
+| DC | D2 | TX2 (GPIO 17) |
+| CS | D5 | RX2 (GPIO 16) |
+
+Build and flash:
+
+```bash
+pio run -e esp32dual -t upload
+```
+
+On this board the BOOT button is GPIO 0. The rest of this README is from the original single-screen project, so its wiring, build and release sections are for the ESP32-C3 Super Mini.
+
+---
 
 <img width="800" height="450" alt="plane-radar" src="https://github.com/user-attachments/assets/716d0992-dab8-47ba-8f1a-2aec7f607419" />
 
