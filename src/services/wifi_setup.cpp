@@ -15,6 +15,7 @@
 #endif
 
 #include "config.h"
+#include "services/clock.h"
 #include "services/radar_location.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
@@ -85,6 +86,19 @@ char s_runways_checkbox_attrs[32] = "type=\"checkbox\"";
 WiFiManagerParameter s_param_runways("show_runways", "Show airport runways", "T", 2,
                                      s_runways_checkbox_attrs, WFM_LABEL_AFTER);
 
+#ifdef PLANE_RADAR_DUAL
+constexpr int kTzParamLen = 63;
+WiFiManagerParameter s_param_tz(
+    "time_zone",
+    "Time zone (POSIX TZ, e.g. EST5EDT,M3.2.0,M11.1.0 &mdash; "
+    "CST6CDT,M3.2.0,M11.1.0 / MST7MDT,M3.2.0,M11.1.0 / PST8PDT,M3.2.0,M11.1.0)",
+    config::kDefaultTimeZone, kTzParamLen);
+
+char s_h24_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_h24("clock_24h", "24-hour clock", "T", 2,
+                                 s_h24_checkbox_attrs, WFM_LABEL_AFTER);
+#endif
+
 void refreshPortalParamValues() {
   char lat_buf[kCoordParamLen + 1];
   char lon_buf[kCoordParamLen + 1];
@@ -98,6 +112,12 @@ void refreshPortalParamValues() {
   snprintf(s_runways_checkbox_attrs, sizeof(s_runways_checkbox_attrs),
            "type=\"checkbox\"%s", ui::radar::showRunways() ? " checked" : "");
   s_param_runways.setValue("T", 2);
+#ifdef PLANE_RADAR_DUAL
+  s_param_tz.setValue(services::clock::timeZone(), kTzParamLen);
+  snprintf(s_h24_checkbox_attrs, sizeof(s_h24_checkbox_attrs), "type=\"checkbox\"%s",
+           services::clock::use24h() ? " checked" : "");
+  s_param_h24.setValue("T", 2);
+#endif
 }
 
 void onPortalParamsSaved() {
@@ -107,6 +127,9 @@ void onPortalParamsSaved() {
   }
   ui::radar::saveMilesFromPortal(s_param_miles.getValue());
   ui::radar::saveRunwaysFromPortal(s_param_runways.getValue());
+#ifdef PLANE_RADAR_DUAL
+  services::clock::saveFromPortal(s_param_tz.getValue(), s_param_h24.getValue());
+#endif
 
   refreshPortalParamValues();
 }
@@ -117,6 +140,10 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_lon);
   wm.addParameter(&s_param_miles);
   wm.addParameter(&s_param_runways);
+#ifdef PLANE_RADAR_DUAL
+  wm.addParameter(&s_param_tz);
+  wm.addParameter(&s_param_h24);
+#endif
   wm.setSaveParamsCallback(onPortalParamsSaved);
 }
 
@@ -194,6 +221,9 @@ void resetWifiCredentials() {
   eraseWifiCredentials();
   services::location::clear();
   ui::radar::unitsReset();
+#ifdef PLANE_RADAR_DUAL
+  services::clock::clear();
+#endif
   Serial.println("WiFi credentials, location, and units cleared");
 }
 

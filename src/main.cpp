@@ -1,5 +1,6 @@
 /**
  * Plane Radar — WiFi setup, then radar UI on the round GC9A01 display.
+ * PLANE_RADAR_DUAL builds add a second GC9A01: clock + rotating aircraft details.
  */
 
 #include <Arduino.h>
@@ -8,8 +9,10 @@
 #include "config.h"
 #include "hardware/display.h"
 #include "services/adsb_client.h"
+#include "services/clock.h"
 #include "services/radar_location.h"
 #include "services/wifi_setup.h"
+#include "ui/info_display.h"
 #include "ui/radar_display.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
@@ -20,12 +23,21 @@ bool g_radar_visible = false;
 unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
+#ifdef PLANE_RADAR_DUAL
+bool g_clock_started = false;
+#endif
 
 void showRadarIfConnected() {
   if (WiFi.status() != WL_CONNECTED) {
     g_radar_visible = false;
     return;
   }
+#ifdef PLANE_RADAR_DUAL
+  if (!g_clock_started) {
+    services::clock::start();  // SNTP keeps syncing on its own after this
+    g_clock_started = true;
+  }
+#endif
   ui::radarDisplayDraw();
   g_radar_visible = true;
 }
@@ -74,6 +86,10 @@ void setup() {
 
   bootButtonInit();
   displayInit();
+#ifdef PLANE_RADAR_DUAL
+  services::clock::init();
+  ui::infoDisplayInit();
+#endif
   if (wifiShowsSetupScreenOnBoot()) {
     statusScreenPortal();
   }
@@ -124,6 +140,11 @@ void loop() {
       ui::radarDisplayRefreshAircraft();
     }
   }
+
+#ifdef PLANE_RADAR_DUAL
+  // Throttled internally (config::kInfoRedrawIntervalMs).
+  ui::infoDisplayRefresh(WiFi.status() == WL_CONNECTED);
+#endif
 
   delay(10);
 }

@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include <driver/gpio.h>
+#include <hal/spi_types.h>
 
 namespace config {
 
@@ -23,23 +24,49 @@ constexpr unsigned long kWifiDownGraceMs = 4000;
 /** Minimum interval between background reconnect tries. */
 constexpr unsigned long kWifiReconnectIntervalMs = 15000;
 
-// --- BOOT button (ESP32-C3 Super Mini, active LOW) ---
+// --- BOOT button (active LOW): GPIO9 on the C3 Super Mini, GPIO0 on ESP32 DevKit ---
+#ifdef PLANE_RADAR_DUAL
+constexpr gpio_num_t kBootPin = GPIO_NUM_0;
+#else
 constexpr gpio_num_t kBootPin = GPIO_NUM_9;
+#endif
 constexpr unsigned long kBootResetHoldMs = 3000UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
 
 // --- Display: GC9A01 1.28" round 240×240 (SPI) ---
-constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_0;
-constexpr gpio_num_t kDisplayPinCs = GPIO_NUM_1;
-constexpr gpio_num_t kDisplayPinDc = GPIO_NUM_10;
-constexpr gpio_num_t kDisplayPinMosi = GPIO_NUM_3;  // display SDA
-constexpr gpio_num_t kDisplayPinSclk = GPIO_NUM_4;  // display SCL
+struct DisplayPins {
+  int spi_host;
+  gpio_num_t sclk;  // display SCL
+  gpio_num_t mosi;  // display SDA
+  gpio_num_t dc;
+  gpio_num_t cs;
+  gpio_num_t rst;
+};
+
+#ifdef PLANE_RADAR_DUAL
+// ESP32 DevKit: both screens share one SPI bus (SCL=D18, SDA=D23); each has its
+// own CS / DC / RST. Only draw to them from one task.
+/** Screen 1 — radar. */
+constexpr DisplayPins kRadarDisplayPins = {SPI3_HOST,   GPIO_NUM_18, GPIO_NUM_23,
+                                           GPIO_NUM_2,  GPIO_NUM_5,  GPIO_NUM_4};
+/** Screen 2 — clock + aircraft details (DC = board label TX2, CS = RX2). */
+constexpr DisplayPins kInfoDisplayPins = {SPI3_HOST,   GPIO_NUM_18, GPIO_NUM_23,
+                                          GPIO_NUM_17, GPIO_NUM_16, GPIO_NUM_21};
+#else
+constexpr DisplayPins kRadarDisplayPins = {SPI2_HOST,   GPIO_NUM_4, GPIO_NUM_3,
+                                           GPIO_NUM_10, GPIO_NUM_1, GPIO_NUM_0};
+#endif
 
 constexpr int kDisplayWidth = 240;
 constexpr int kDisplayHeight = 240;
 
+#ifdef PLANE_RADAR_DUAL
+// Two panels on one set of jumper wires: 40 MHz showed static, so run slower.
+constexpr uint32_t kDisplaySpiWriteHz = 20000000;
+#else
 constexpr uint32_t kDisplaySpiWriteHz = 40000000;
+#endif
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
 constexpr bool kDisplayRgbOrder = true;
@@ -58,6 +85,16 @@ constexpr unsigned long kRadarRedrawIntervalMs = 250;
 constexpr float kAdsbFetchRadiusScale = 1.0f;
 /** false = hide aircraft with alt_baro "ground"; true = show them too. */
 constexpr bool kAdsbShowGroundAircraft = false;
+
+// --- Info screen (second display): clock + rotating aircraft details ---
+/** How long each aircraft stays on the info screen before the next one. */
+constexpr unsigned long kInfoRotateMs = 5000;
+/** Info screen redraw cadence (clock seconds + rotation). */
+constexpr unsigned long kInfoRedrawIntervalMs = 500;
+/** Default POSIX TZ (Eastern, with DST); changeable in the setup portal. */
+constexpr char kDefaultTimeZone[] = "EST5EDT,M3.2.0,M11.1.0";
+constexpr char kNtpServer1[] = "pool.ntp.org";
+constexpr char kNtpServer2[] = "time.google.com";
 
 // --- UI colors (RGB565) — status screens ---
 constexpr uint16_t kColorBlack = 0x0000;

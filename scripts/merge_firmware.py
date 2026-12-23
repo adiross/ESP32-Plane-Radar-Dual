@@ -16,6 +16,8 @@ def merge_firmware(source, target, env):
     merged = join(build_dir, "firmware-merged.bin")
     mcu = env.BoardConfig().get("build.mcu", "esp32c3")
     flash_size = env.BoardConfig().get("upload.flash_size", "4MB")
+    # Classic ESP32 (and S2) boot ROM loads the bootloader from 0x1000; C3/S3 from 0x0.
+    bootloader_offset = "0x1000" if mcu in ("esp32", "esp32s2") else "0x0"
 
     bootloader = join(build_dir, "bootloader.bin")
     partitions = join(build_dir, "partitions.bin")
@@ -44,7 +46,7 @@ def merge_firmware(source, target, env):
         "80m",
         "--flash_size",
         flash_size,
-        "0x0",
+        bootloader_offset,
         bootloader,
         "0x8000",
         partitions,

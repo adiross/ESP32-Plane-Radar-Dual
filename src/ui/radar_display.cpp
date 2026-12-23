@@ -714,7 +714,9 @@ void renderFrame() {
     const DrawScope scope(s_frame);
     drawAircraft();
   }
+  displayBeginFrame(tft);
   s_frame.pushSprite(0, 0);
+  displayPark(tft);
   tft.setTextDatum(textdatum_t::top_left);
 }
 
@@ -745,6 +747,45 @@ void radarDisplayRefreshAircraft() {
   }
 
   radarDisplayDraw();
+}
+
+size_t radarVisibleAircraft(VisibleAircraft* out, size_t max_out) {
+  static services::adsb::Aircraft planes[services::adsb::kMaxAircraft];
+  unsigned long base_ms = 0;
+  const size_t n = services::adsb::snapshotAircraft(
+      planes, services::adsb::kMaxAircraft, &base_ms);
+
+  size_t count = 0;
+  for (size_t i = 0; i < n && count < max_out; ++i) {
+    float lat = 0.0f;
+    float lon = 0.0f;
+    extrapolatedLatLon(planes[i], base_ms, &lat, &lon);
+
+    float dx_km = 0.0f;
+    float dy_km = 0.0f;
+    float dist_km = 0.0f;
+    offsetKmFromCenter(lat, lon, &dx_km, &dy_km, &dist_km);
+    if (!isInsideOuterRingKm(dist_km)) {
+      continue;
+    }
+
+    float bearing = atan2f(dx_km, dy_km) / kDegToRad;
+    if (bearing < 0.0f) {
+      bearing += 360.0f;
+    }
+
+    // Insertion sort, nearest first.
+    size_t j = count;
+    while (j > 0 && out[j - 1].dist_km > dist_km) {
+      out[j] = out[j - 1];
+      --j;
+    }
+    out[j].plane = planes[i];
+    out[j].dist_km = dist_km;
+    out[j].bearing_deg = bearing;
+    ++count;
+  }
+  return count;
 }
 
 }  // namespace ui
