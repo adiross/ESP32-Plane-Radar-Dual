@@ -5,6 +5,9 @@
 
 namespace services::adsb {
 
+/** Aircraft::alt_ft when the feed has no altitude. */
+constexpr int32_t kAltUnknown = INT32_MIN;
+
 struct Aircraft {
   float lat;
   float lon;
@@ -15,6 +18,9 @@ struct Aircraft {
    *  Added to the elapsed time when dead-reckoning so the drawn position
    *  reflects the estimated current location, not the already-stale fix. */
   uint32_t pos_age_ms;
+  int32_t alt_ft;
+  /** Vertical speed, ft/min; 0 when level or unknown. */
+  int16_t climb_fpm;
   char callsign[9];
   char type[5];
   char alt[12];
@@ -32,6 +38,11 @@ void init();
  */
 size_t snapshotAircraft(Aircraft* out, size_t max_out,
                         unsigned long* out_last_update_ms);
+
+#ifdef PLANE_RADAR_DEMO
+/** Replace the list with test aircraft (layout testing). */
+void publishDemo(const Aircraft* src, size_t count);
+#endif
 
 size_t aircraftCount();
 const Aircraft* aircraftList();

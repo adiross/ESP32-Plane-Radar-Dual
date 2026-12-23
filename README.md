@@ -2,6 +2,15 @@
 
 Fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) (MIT) for an **ESP32-WROOM-32 DevKit (30-pin)** with **two** 1.28″ GC9A01 displays: one shows the radar, the other a clock with rotating aircraft details. The dual-screen code was written with AI assistance (Claude).
 
+- **Altitude colours:** amber below 10,000 ft, green to 25,000 ft, blue above
+- **Linked screens:** the aircraft on the flight screen is circled and named on the radar
+- **Flight details:** direction to look (up = north), type, altitude with climb/descent arrow, speed, distance
+- **Low-flyer alert:** pulsing red ring for aircraft at or below 2,500 ft (above sea level) within 3 km
+- **Quiet sky:** full-screen clock when nothing is in range
+- **Night colours:** darker from 22:00 to 07:00
+
+Limits and hours are constants in `include/config.h`. The `esp32dual_demo` environment shows fake aircraft for layout testing.
+
 Wiring is the same as [SkyOrb](https://github.com/GulfCoastMaker/SkyOrb):
 
 | Display pin | Radar screen | Clock screen |

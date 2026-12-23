@@ -231,6 +231,25 @@ void formatAltitudeTag(const JsonObject& plane, char* out, size_t out_len) {
   }
 }
 
+int32_t pickAltitudeFt(const JsonObject& plane) {
+  float v = 0.0f;
+  if (readJsonFloat(plane, "alt_baro", &v) ||
+      readJsonFloat(plane, "alt_geom", &v)) {
+    return static_cast<int32_t>(lroundf(v));
+  }
+  return isOnGround(plane) ? 0 : kAltUnknown;
+}
+
+int16_t pickClimbFpm(const JsonObject& plane) {
+  float v = 0.0f;
+  if (!readJsonFloat(plane, "baro_rate", &v)) {
+    readJsonFloat(plane, "geom_rate", &v);
+  }
+  if (v > 30000.0f) v = 30000.0f;
+  if (v < -30000.0f) v = -30000.0f;
+  return static_cast<int16_t>(v);
+}
+
 void fillTagFields(Aircraft* ac, const JsonObject& plane) {
   copyJsonStringTrimmed(plane, "flight", ac->callsign, sizeof(ac->callsign));
   if (ac->callsign[0] == '\0') {
@@ -250,6 +269,10 @@ void init() {
 }
 
 void setPollFn(PollFn fn) { s_poll_fn = fn; }
+
+#ifdef PLANE_RADAR_DEMO
+void publishDemo(const Aircraft* src, size_t count) { publish(src, count); }
+#endif
 
 size_t aircraftCount() { return s_aircraft_count; }
 
@@ -291,7 +314,7 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
   JsonObject f = filter["ac"].add<JsonObject>();
   for (const char* key :
        {"lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
-        "tas", "ias", "alt_baro", "alt_geom", "seen_pos", "flight", "hex", "t",
+        "tas", "ias", "alt_baro", "alt_geom", "baro_rate", "geom_rate", "seen_pos", "flight", "hex", "t",
         "category"}) {
     f[key] = true;
   }
@@ -376,6 +399,8 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
       parsed[n].nose_deg = pickNoseHeading(plane);
       parsed[n].track_deg = pickTrackHeading(plane);
       parsed[n].gs_knots = pickGroundSpeed(plane);
+      parsed[n].alt_ft = pickAltitudeFt(plane);
+      parsed[n].climb_fpm = pickClimbFpm(plane);
 
       // seen_pos: seconds since this position was measured. Use it as the
       // dead-reckoning age offset, capped so a very stale fix isn't flung far.

@@ -69,7 +69,12 @@ constexpr uint32_t kDisplaySpiWriteHz = 40000000;
 #endif
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
+#ifdef PLANE_RADAR_DUAL
+// BGR panel driven as BGR, so colours need no swapping anywhere in the UI.
+constexpr bool kDisplayRgbOrder = false;
+#else
 constexpr bool kDisplayRgbOrder = true;
+#endif
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
 constexpr double kDefaultRadarLat = 52.3676;
@@ -91,6 +96,17 @@ constexpr bool kAdsbShowGroundAircraft = false;
 constexpr unsigned long kInfoRotateMs = 5000;
 /** Info screen redraw cadence (clock seconds + rotation). */
 constexpr unsigned long kInfoRedrawIntervalMs = 500;
+/** Altitude colours: amber below the first, blue from the second, green between. */
+constexpr int kAltLowBelowFt = 10000;
+constexpr int kAltHighFromFt = 25000;
+/** Climb / descent arrow appears at this vertical speed (ft/min) or more. */
+constexpr int kClimbArrowMinFpm = 300;
+/** Alert ring: at or below this altitude (above sea level) and this close. */
+constexpr int kLowFlyerMaxFt = 2500;
+constexpr float kLowFlyerMaxKm = 3.0f;
+/** Local hours for the darker night colours (start may be later than end). */
+constexpr int kNightStartHour = 22;
+constexpr int kNightEndHour = 7;
 /** Default POSIX TZ (Eastern, with DST); changeable in the setup portal. */
 constexpr char kDefaultTimeZone[] = "EST5EDT,M3.2.0,M11.1.0";
 constexpr char kNtpServer1[] = "pool.ntp.org";

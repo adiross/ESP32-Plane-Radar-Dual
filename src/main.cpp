@@ -16,6 +16,7 @@
 #include "ui/radar_display.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
+#include "ui/ui_demo.h"
 
 namespace {
 
@@ -65,6 +66,7 @@ void handleBootButton() {
 // keeping it off the main loop lets the radar keep redrawing (dead-reckoned) at
 // 4 Hz throughout. The task publishes into the shared aircraft buffer under a
 // lock; the render loop reads a snapshot.
+#ifndef PLANE_RADAR_DEMO
 void adsbFetchTask(void*) {
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
@@ -75,6 +77,7 @@ void adsbFetchTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
 }
+#endif
 
 }  // namespace
 
@@ -103,12 +106,17 @@ void setup() {
 
   // Start the background ADS-B fetch (pinned to core 0, away from the render
   // loop on core 1). It checks Wi-Fi state each cycle.
+#ifndef PLANE_RADAR_DEMO
   xTaskCreatePinnedToCore(adsbFetchTask, "adsb", 16384, nullptr, 1, nullptr, 0);
+#endif
 }
 
 void loop() {
   handleBootButton();
   wifiLoop();
+#ifdef PLANE_RADAR_DEMO
+  ui::demo::poll();
+#endif
 
   if (WiFi.status() != WL_CONNECTED) {
     if (g_radar_visible) {
