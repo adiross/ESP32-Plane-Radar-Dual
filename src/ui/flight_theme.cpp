@@ -22,11 +22,15 @@ constexpr Palette kDay = {
     rgb(0, 0, 0),        rgb(73, 73, 85),   rgb(255, 255, 255),
     rgb(146, 146, 170),  rgb(36, 73, 85),   rgb(255, 73, 85),
     rgb(109, 0, 0),
+    rgb(36, 36, 0),      rgb(73, 36, 85),   rgb(0, 36, 85),
+    rgb(36, 36, 85),     rgb(73, 73, 85),
 };
 constexpr Palette kNight = {
     rgb(0, 0, 0),        rgb(36, 36, 0),    rgb(146, 109, 85),
     rgb(73, 73, 85),     rgb(0, 36, 0),     rgb(146, 0, 0),
     rgb(36, 0, 0),
+    rgb(0, 0, 0),        rgb(36, 0, 0),     rgb(0, 0, 85),
+    rgb(0, 0, 0),        rgb(36, 36, 0),
 };
 
 struct AltitudeColors {

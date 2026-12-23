@@ -38,6 +38,10 @@ constexpr size_t kRangePresetCount =
 void rangeInit();
 /** Cycle preset and save to flash. */
 void rangeNext();
+#ifdef PLANE_RADAR_DEMO
+/** Cycle preset without saving it (layout testing). */
+void rangeDemoNext();
+#endif
 const RangePreset& rangeCurrent();
 uint8_t rangeIndex();
 /** ADSB fetch radius (km): scaled to screen edge so beyond-ring dots have data. */

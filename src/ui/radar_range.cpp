@@ -78,6 +78,12 @@ void rangeNext() {
   saveRangeIndex();
 }
 
+#ifdef PLANE_RADAR_DEMO
+void rangeDemoNext() {
+  s_range_index = static_cast<uint8_t>((s_range_index + 1) % kRangePresetCount);
+}
+#endif
+
 const RangePreset& rangeCurrent() { return kRangePresets[s_range_index]; }
 
 uint8_t rangeIndex() { return s_range_index; }

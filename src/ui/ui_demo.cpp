@@ -79,6 +79,8 @@ void poll() {
       s_night = !s_night;
     } else if (c == 'w') {
       s_wifi_lost = !s_wifi_lost;
+    } else if (c == 'r') {
+      radar::rangeDemoNext();
     } else if (c == 'p') {
       radarDisplayPeek();
     } else if (c == 's') {

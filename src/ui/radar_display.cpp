@@ -16,6 +16,7 @@
 #include "ui/radar_range.h"
 #include "ui/radar_theme.h"
 #include "ui/runway_overlay.h"
+#include "ui/area_map.h"
 #include "ui/flight_theme.h"
 #include "ui/info_display.h"
 #include "ui/ui_demo.h"
@@ -300,21 +301,26 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
   }
 }
 
-/** Plane seen from above, nose along heading_deg. */
+/** Plane seen from above, nose along heading_deg, outlined to stand out on the map. */
 void drawPlaneIcon(int cx, int cy, float heading_deg, float scale, uint16_t color) {
   const float s = sinf(heading_deg * kDegToRad) * scale;
   const float c = cosf(heading_deg * kDegToRad) * scale;
   // Icon space: x to the right wing, y towards the tail.
-  const auto stroke = [&](float x0, float y0, float x1, float y1, float half_w) {
+  const auto stroke = [&](float x0, float y0, float x1, float y1, float half_w,
+                          float outline, uint16_t ink) {
     s_draw->drawWideLine(cx + lroundf(x0 * c - y0 * s), cy + lroundf(x0 * s + y0 * c),
                          cx + lroundf(x1 * c - y1 * s), cy + lroundf(x1 * s + y1 * c),
-                         half_w * scale, color);
+                         half_w * scale + outline, ink);
   };
-  stroke(0, -8, 0, 7, 1.2f);
-  stroke(0, -2, -8, 3, 1.0f);
-  stroke(0, -2, 8, 3, 1.0f);
-  stroke(0, 7, -3, 9, 0.7f);
-  stroke(0, 7, 3, 9, 0.7f);
+  for (const bool outline : {true, false}) {
+    const float extra = outline ? 1.6f : 0.0f;
+    const uint16_t ink = outline ? radar::kColorBackground : color;
+    stroke(0, -8, 0, 7, 1.2f, extra, ink);
+    stroke(0, -2, -8, 3, 1.0f, extra, ink);
+    stroke(0, -2, 8, 3, 1.0f, extra, ink);
+    stroke(0, 7, -3, 9, 0.7f, extra, ink);
+    stroke(0, 7, 3, 9, 0.7f, extra, ink);
+  }
 }
 
 struct LabelLine {
@@ -564,6 +570,9 @@ void drawStaticGrid(Gfx& gfx) {
 
   initPalette();
   gfx.fillScreen(radar::kColorBackground);
+  if (static_cast<void*>(&gfx) == static_cast<void*>(&s_frame)) {
+    area_map::draw(static_cast<uint8_t*>(s_frame.getBuffer()));
+  }
   const int label_r = grid_r * 3 / 4;  // the ring the range label refers to
   gfx.drawCircle(cx, cy, label_r / 2, radar::kColorGrid);
   gfx.drawCircle(cx, cy, label_r, radar::kColorGrid);

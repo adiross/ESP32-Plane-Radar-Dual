@@ -16,6 +16,11 @@ struct Palette {
   uint16_t runway;
   uint16_t alert;
   uint16_t alert_dim;
+  uint16_t map_city;
+  uint16_t map_airport;
+  uint16_t map_water;
+  uint16_t map_road;
+  uint16_t map_highway;
 };
 
 /** Day or night palette, from the local time and config::kNight*Hour. */

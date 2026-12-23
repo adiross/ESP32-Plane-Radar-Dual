@@ -17,6 +17,7 @@ Fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar
 - **Flight details:** direction to look (up = north), type, altitude with climb/descent arrow, speed, distance
 - **Low-flyer alert:** pulsing red ring for aircraft at or below 2,500 ft (above sea level) within 3 km
 - **Quiet sky:** full-screen clock when nothing is in range
+- **Area map (optional):** city areas, airport grounds, water and main roads behind the radar
 - **Night colours:** darker from 22:00 to 07:00
 
 Limits and hours are constants in `include/config.h`. The `esp32dual_demo` and `supermini_demo` environments show fake aircraft for layout testing.
@@ -40,6 +41,8 @@ pio run -e esp32dual -t upload
 ```
 
 On this board the BOOT button is GPIO 0.
+
+**Area map:** `scripts/build_map.py` makes a map of your region from OpenStreetMap; flash the result to `0x310000`. It is separate from the app, so updates keep it. Instructions are at the top of the script. Centre it on a landmark, and keep the file private, since it shows roughly where you live. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
 
 **Single screen:** the `supermini` environment (ESP32-C3 Super Mini) uses the same design on one display. The highlighted aircraft shows its type and altitude on the radar, and the clock appears when nothing is in range. A range tap shows the radar for 6 seconds.
 
