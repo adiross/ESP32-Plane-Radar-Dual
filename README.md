@@ -19,7 +19,7 @@ Fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar
 - **Quiet sky:** full-screen clock when nothing is in range
 - **Night colours:** darker from 22:00 to 07:00
 
-Limits and hours are constants in `include/config.h`. The `esp32dual_demo` environment shows fake aircraft for layout testing.
+Limits and hours are constants in `include/config.h`. The `esp32dual_demo` and `supermini_demo` environments show fake aircraft for layout testing.
 
 Wiring is the same as [SkyOrb](https://github.com/GulfCoastMaker/SkyOrb):
 
@@ -39,7 +39,11 @@ Build and flash:
 pio run -e esp32dual -t upload
 ```
 
-On this board the BOOT button is GPIO 0. The rest of this README is from the original single-screen project, so its wiring, build and release sections are for the ESP32-C3 Super Mini.
+On this board the BOOT button is GPIO 0.
+
+**Single screen:** the `supermini` environment (ESP32-C3 Super Mini) uses the same design on one display. The highlighted aircraft shows its type and altitude on the radar, and the clock appears when nothing is in range. A range tap shows the radar for 6 seconds.
+
+The rest of this README is from the original single-screen project. Its wiring, setup and build sections apply to the Super Mini, but its description of the radar's look is the old design.
 
 ---
 

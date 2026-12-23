@@ -1,7 +1,5 @@
 #pragma once
 
-#ifdef PLANE_RADAR_DUAL
-
 #include <cstddef>
 #include <cstdint>
 
@@ -36,5 +34,3 @@ bool alertPulse();
 const char* typeName(const char* icao_code);
 
 }  // namespace ui::flight
-
-#endif  // PLANE_RADAR_DUAL

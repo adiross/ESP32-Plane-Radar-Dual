@@ -1,5 +1,3 @@
-#ifdef PLANE_RADAR_DUAL
-
 #include "ui/info_display.h"
 
 #include <Arduino.h>
@@ -25,6 +23,7 @@ namespace {
 constexpr int kSize = config::kDisplayWidth;
 constexpr int kCenterX = kSize / 2;
 
+#ifdef PLANE_RADAR_DUAL
 constexpr int kRimRadius = kSize / 2 - 1;
 
 /** Aircraft layout (centre lines; keep text inside the circle's chords). */
@@ -39,6 +38,7 @@ constexpr int kDistanceY = 207;
 constexpr int kDotsY = 226;
 constexpr int kAltitudeX = 78;
 constexpr int kSpeedX = 164;
+#endif
 
 /** Quiet-sky layout. */
 constexpr int kBigDateY = 58;
@@ -48,14 +48,17 @@ constexpr int kStatusY = 184;
 
 constexpr auto& kFontDigits = fonts::Font7;  // 7-segment digits, 48 px
 constexpr float kBigTimeScale = 1.35f;
+constexpr auto& kFontBody = fonts::FreeSansBold9pt7b;
+constexpr auto& kFontSmall = fonts::FreeSans9pt7b;
+#ifdef PLANE_RADAR_DUAL
 constexpr auto& kFontHuge = fonts::FreeSansBold24pt7b;
 constexpr auto& kFontLarge = fonts::FreeSansBold18pt7b;
 constexpr auto& kFontValue = fonts::FreeSansBold12pt7b;
-constexpr auto& kFontBody = fonts::FreeSansBold9pt7b;
-constexpr auto& kFontSmall = fonts::FreeSans9pt7b;
+#endif
 
 constexpr size_t kMaxVisible = services::adsb::kMaxAircraft;
 
+#ifdef PLANE_RADAR_DUAL
 /**
  * Off-screen strip (240x40, 8-bit = 9.6 KB). RAM has no room for a second full
  * frame next to the radar's, so the frame is composed and pushed strip by strip:
@@ -67,6 +70,8 @@ static_assert(kSize % kStripH == 0, "strips must cover the panel exactly");
 LGFX_Sprite s_strip(&tft_info);
 bool s_strip_ready = false;
 bool s_strip_failure_logged = false;
+#endif
+
 /** Panel row at the top of the drawing target (0 when drawing direct). */
 int s_origin_y = 0;
 
@@ -89,6 +94,7 @@ struct InfoFrame {
   bool alert_bright;
 };
 
+#ifdef PLANE_RADAR_DUAL
 bool ensureStrip() {
   if (s_strip_ready) {
     return true;
@@ -105,6 +111,7 @@ bool ensureStrip() {
   s_strip_ready = true;
   return true;
 }
+#endif
 
 void drawText(lgfx::LovyanGFX& gfx, const char* text, int x, int y,
               const lgfx::GFXfont& font, uint16_t color) {
@@ -115,11 +122,13 @@ void drawText(lgfx::LovyanGFX& gfx, const char* text, int x, int y,
   gfx.drawString(text, x, y - s_origin_y);
 }
 
+#ifdef PLANE_RADAR_DUAL
 const char* compassPoint(float bearing_deg) {
   static const char* const kPoints[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
   const int idx = static_cast<int>(lroundf(bearing_deg / 45.0f)) % 8;
   return kPoints[idx < 0 ? idx + 8 : idx];
 }
+#endif
 
 void sampleClock(InfoFrame* f) {
   struct tm now = {};
@@ -222,6 +231,7 @@ void sampleAircraft(InfoFrame* f) {
   f->alert = flight::isLowFlyer(f->aircraft.plane, f->aircraft.dist_km);
 }
 
+#ifdef PLANE_RADAR_DUAL
 /** Arrow for where to look: up = north, matching the radar. */
 void drawBearingArrow(lgfx::LovyanGFX& gfx, float bearing_deg, uint16_t color) {
   const float rad = bearing_deg * 0.01745329252f;
@@ -317,8 +327,31 @@ void renderInfo(lgfx::LovyanGFX& gfx, const InfoFrame& f) {
     }
   }
 }
+#endif
+
+InfoFrame s_info = {};
+
+/** Sample clock and aircraft into s_info; false while throttled. */
+bool sampleFrame(bool wifi_connected) {
+  const unsigned long now = millis();
+  if (s_last_draw_ms != 0 && now - s_last_draw_ms < config::kInfoRedrawIntervalMs) {
+    return false;
+  }
+  s_last_draw_ms = now;
+  s_info.wifi_connected = wifi_connected;
+#ifdef PLANE_RADAR_DEMO
+  s_info.wifi_connected = wifi_connected && !demo::forceWifiLost();
+#endif
+  sampleClock(&s_info);
+  sampleAircraft(&s_info);
+  return true;
+}
 
 }  // namespace
+
+const char* infoFocusId() { return s_current_id; }
+
+#ifdef PLANE_RADAR_DUAL
 
 void infoDisplayInit() {
   const flight::Palette& p = flight::palette();
@@ -328,33 +361,21 @@ void infoDisplayInit() {
   displayPark(tft_info);
 }
 
-const char* infoFocusId() { return s_current_id; }
-
 void infoDisplayRefresh(bool wifi_connected) {
-  const unsigned long now = millis();
-  if (s_last_draw_ms != 0 && now - s_last_draw_ms < config::kInfoRedrawIntervalMs) {
+  if (!sampleFrame(wifi_connected)) {
     return;
   }
-  s_last_draw_ms = now;
-
-  static InfoFrame frame;
-  frame.wifi_connected = wifi_connected;
-#ifdef PLANE_RADAR_DEMO
-  frame.wifi_connected = wifi_connected && !demo::forceWifiLost();
-#endif
-  sampleClock(&frame);
-  sampleAircraft(&frame);
 
   displayPark(tft);  // status screens draw to it directly and leave it unparked
   displayBeginFrame(tft_info);
   if (!ensureStrip()) {
-    renderInfo(tft_info, frame);
+    renderInfo(tft_info, s_info);
     displayPark(tft_info);
     return;
   }
   for (int y = 0; y < kSize; y += kStripH) {
     s_origin_y = y;
-    renderInfo(s_strip, frame);
+    renderInfo(s_strip, s_info);
     s_strip.pushSprite(0, y);
 #ifdef PLANE_RADAR_DEMO
     if (demo::shotPending('i')) {
@@ -366,6 +387,17 @@ void infoDisplayRefresh(bool wifi_connected) {
   displayPark(tft_info);
 }
 
-}  // namespace ui
+#else
+
+void infoUpdate() { sampleFrame(true); }
+
+bool infoSkyIsQuiet() { return s_info.aircraft_count == 0; }
+
+void infoDrawClock(lgfx::LovyanGFX& gfx) {
+  gfx.fillScreen(flight::palette().background);
+  drawBigClock(gfx, s_info);
+}
 
 #endif  // PLANE_RADAR_DUAL
+
+}  // namespace ui

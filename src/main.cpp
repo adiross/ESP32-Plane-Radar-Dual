@@ -24,21 +24,17 @@ bool g_radar_visible = false;
 unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
-#ifdef PLANE_RADAR_DUAL
 bool g_clock_started = false;
-#endif
 
 void showRadarIfConnected() {
   if (WiFi.status() != WL_CONNECTED) {
     g_radar_visible = false;
     return;
   }
-#ifdef PLANE_RADAR_DUAL
   if (!g_clock_started) {
     services::clock::start();  // SNTP keeps syncing on its own after this
     g_clock_started = true;
   }
-#endif
   ui::radarDisplayDraw();
   g_radar_visible = true;
 }
@@ -51,6 +47,7 @@ void onRangeTap() {
                 ui::radar::rangeCurrent().outer_km);
 
   if (g_radar_visible && WiFi.status() == WL_CONNECTED) {
+    ui::radarDisplayPeek();
     ui::radarDisplayDraw();
   }
 }
@@ -89,8 +86,8 @@ void setup() {
 
   bootButtonInit();
   displayInit();
-#ifdef PLANE_RADAR_DUAL
   services::clock::init();
+#ifdef PLANE_RADAR_DUAL
   ui::infoDisplayInit();
 #endif
   if (wifiShowsSetupScreenOnBoot()) {

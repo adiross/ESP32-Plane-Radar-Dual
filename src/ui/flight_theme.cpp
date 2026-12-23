@@ -1,5 +1,3 @@
-#ifdef PLANE_RADAR_DUAL
-
 #include "ui/flight_theme.h"
 
 #include <Arduino.h>
@@ -147,5 +145,3 @@ const char* typeName(const char* icao_code) {
 }
 
 }  // namespace ui::flight
-
-#endif  // PLANE_RADAR_DUAL

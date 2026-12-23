@@ -12,6 +12,9 @@ void radarDisplayDraw();
 /** Redraw aircraft only (blits cached grid; no full-screen clear). */
 void radarDisplayRefreshAircraft();
 
+/** Single screen: keep the quiet-sky clock away for a moment (after a range tap). */
+void radarDisplayPeek();
+
 /** An aircraft drawn inside the radar's outer ring, at its dead-reckoned position. */
 struct VisibleAircraft {
   services::adsb::Aircraft plane;

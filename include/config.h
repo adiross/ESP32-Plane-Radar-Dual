@@ -69,12 +69,8 @@ constexpr uint32_t kDisplaySpiWriteHz = 40000000;
 #endif
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
-#ifdef PLANE_RADAR_DUAL
 // BGR panel driven as BGR, so colours need no swapping anywhere in the UI.
 constexpr bool kDisplayRgbOrder = false;
-#else
-constexpr bool kDisplayRgbOrder = true;
-#endif
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
 constexpr double kDefaultRadarLat = 52.3676;
@@ -91,9 +87,11 @@ constexpr float kAdsbFetchRadiusScale = 1.0f;
 /** false = hide aircraft with alt_baro "ground"; true = show them too. */
 constexpr bool kAdsbShowGroundAircraft = false;
 
-// --- Info screen (second display): clock + rotating aircraft details ---
-/** How long each aircraft stays on the info screen before the next one. */
+// --- Highlighted aircraft and clock ---
+/** How long each aircraft stays highlighted before the next one. */
 constexpr unsigned long kInfoRotateMs = 5000;
+/** Single screen: show the radar this long after a range tap, even if it is empty. */
+constexpr unsigned long kRangePeekMs = 6000;
 /** Info screen redraw cadence (clock seconds + rotation). */
 constexpr unsigned long kInfoRedrawIntervalMs = 500;
 /** Altitude colours: amber below the first, blue from the second, green between. */

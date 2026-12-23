@@ -16,11 +16,9 @@
 #include "ui/radar_range.h"
 #include "ui/radar_theme.h"
 #include "ui/runway_overlay.h"
-#ifdef PLANE_RADAR_DUAL
 #include "ui/flight_theme.h"
 #include "ui/info_display.h"
 #include "ui/ui_demo.h"
-#endif
 
 namespace ui {
 namespace radar {
@@ -45,13 +43,8 @@ bool s_cardinal_use_vlw = false;
 bool s_scale_use_vlw = false;
 float s_cardinal_vlw_size = 0.56f;
 float s_scale_vlw_size = 0.50f;
-float s_tag_vlw_size = 0.56f;
 const lgfx::GFXfont* s_cardinal_gfx = &fonts::FreeSansBold12pt7b;
 const lgfx::GFXfont* s_scale_gfx = &fonts::FreeSansBold9pt7b;
-const lgfx::GFXfont* s_tag_gfx = &fonts::FreeSansBold12pt7b;
-
-bool s_tag_label_metrics_ready = false;
-bool s_tag_use_vlw = false;
 
 int s_scale_label_max_w = 0;
 int s_scale_label_h = 0;
@@ -59,6 +52,8 @@ int s_scale_label_h = 0;
 lgfx::LovyanGFX* s_draw = &tft;
 LGFX_Sprite s_frame(&tft);
 bool s_frame_ready = false;
+/** When the range was last tapped (0 = never); see radarDisplayPeek(). */
+unsigned long s_peek_since_ms = 0;
 
 class DrawScope {
  public:
@@ -160,49 +155,7 @@ void initLabelMetrics() {
   s_label_metrics_ready = true;
 }
 
-void initTagLabelMetrics() {
-  if (s_tag_label_metrics_ready) {
-    return;
-  }
-
-  const int target = radar::kAircraftTagLabelHeightPx;
-  if (displayFontIsSmooth()) {
-    s_tag_use_vlw = true;
-    s_tag_vlw_size = findVlwSizeForHeight(target);
-  } else {
-    const lgfx::GFXfont* tag_candidates[] = {&fonts::FreeSansBold12pt7b,
-                                               &fonts::FreeSansBold9pt7b};
-    s_tag_gfx = pickGfxFontClosest(target, tag_candidates, 2);
-    s_tag_use_vlw = false;
-  }
-
-  s_tag_label_metrics_ready = true;
-}
-
 void initPalette() {
-  radar::kColorBackground = tft.color565(radar::kBgR, radar::kBgG, radar::kBgB);
-  radar::kColorGrid = tft.color565(radar::kGridR, radar::kGridG, radar::kGridB);
-  radar::kColorLabel = tft.color565(255, 255, 255);
-  radar::kColorCenter = tft.color565(255, 255, 255);
-  // GC9A01 BGR panel: swap R/B in color565 so logical red renders red on screen.
-  if (config::kDisplayRgbOrder) {
-    radar::kColorAircraft =
-        tft.color565(radar::kAircraftB, radar::kAircraftG, radar::kAircraftR);
-  } else {
-    radar::kColorAircraft =
-        tft.color565(radar::kAircraftR, radar::kAircraftG, radar::kAircraftB);
-  }
-  radar::kColorTrackVector =
-      tft.color565(radar::kTrackR, radar::kTrackG, radar::kTrackB);
-  radar::kColorTagType =
-      tft.color565(radar::kTagTypeR, radar::kTagTypeG, radar::kTagTypeB);
-  radar::kColorTagAltitude =
-      tft.color565(radar::kTagAltR, radar::kTagAltG, radar::kTagAltB);
-  radar::kColorRunway =
-      tft.color565(radar::kRunwayR, radar::kRunwayG, radar::kRunwayB);
-  radar::kColorRunwayLabel = tft.color565(radar::kRunwayLabelR, radar::kRunwayLabelG,
-                                          radar::kRunwayLabelB);
-#ifdef PLANE_RADAR_DUAL
   const flight::Palette& p = flight::palette();
   radar::kColorBackground = p.background;
   radar::kColorGrid = p.ring;
@@ -210,7 +163,6 @@ void initPalette() {
   radar::kColorCenter = p.text;
   radar::kColorRunway = p.runway;
   radar::kColorRunwayLabel = p.muted;
-#endif
 }
 
 constexpr float kKmPerDeg = 111.0f;
@@ -283,11 +235,6 @@ int distSqFromCenter(int x, int y) {
   return dx * dx + dy * dy;
 }
 
-bool isInsideOuterRing(int x, int y) {
-  const int max_r = radar::kGridOuterRadius - radar::kAircraftInsideRingInsetPx;
-  return distSqFromCenter(x, y) <= max_r * max_r;
-}
-
 /** Rim dot from true bearing; always on screen edge (even if target is 50+ km away). */
 bool beyondRingEdgeDotFromLatLon(float lat, float lon, int* out_x, int* out_y) {
   float dx_km = 0.0f;
@@ -313,179 +260,6 @@ bool beyondRingEdgeDotFromLatLon(float lat, float lon, int* out_x, int* out_y) {
 
 void drawBeyondRingDot(int x, int y, uint16_t color) {
   s_draw->fillSmoothCircle(x, y, radar::kBeyondRingDotRadiusPx, color);
-}
-
-void clipPointToOuterRing(int x0, int y0, int* x1, int* y1) {
-  const int max_r = radar::kGridOuterRadius;
-  const int max_r_sq = max_r * max_r;
-  if (distSqFromCenter(*x1, *y1) <= max_r_sq) {
-    return;
-  }
-
-  const int dx = *x1 - x0;
-  const int dy = *y1 - y0;
-  float t = 1.0f;
-  for (int step = 0; step < 20; ++step) {
-    const int px = x0 + static_cast<int>(lroundf(dx * t));
-    const int py = y0 + static_cast<int>(lroundf(dy * t));
-    if (distSqFromCenter(px, py) <= max_r_sq) {
-      *x1 = px;
-      *y1 = py;
-      return;
-    }
-    t -= 0.05f;
-    if (t <= 0.0f) {
-      *x1 = x0;
-      *y1 = y0;
-      return;
-    }
-  }
-}
-
-int speedLineLengthPx(float gs_knots) {
-  if (gs_knots <= 0.0f) {
-    return 0;
-  }
-
-  // Fixed screen scale: 60 s horizon at gs, not tied to current range zoom.
-  constexpr float kKmPerKnotPerHorizon =
-      1.852f * radar::kAircraftTrackHorizonSec / 3600.0f;
-  const float px =
-      gs_knots * kKmPerKnotPerHorizon * radar::kGridOuterRadius /
-      radar::kAircraftTrackRefOuterKm * radar::kAircraftTrackLengthScale;
-
-  const int len = static_cast<int>(px + 0.5f);
-  if (len < radar::kAircraftSpeedLineMinPx) {
-    return radar::kAircraftSpeedLineMinPx;
-  }
-  return len;
-}
-
-void noseTip(int cx, int cy, float heading_deg, int* tip_x, int* tip_y) {
-  constexpr float kDegToRad = 0.01745329252f;
-  const float rad = heading_deg * kDegToRad;
-  *tip_x = cx + static_cast<int>(lroundf(sinf(rad) * radar::kAircraftNoseLenPx));
-  *tip_y = cy - static_cast<int>(lroundf(cosf(rad) * radar::kAircraftNoseLenPx));
-}
-
-void drawHeadingTriangle(int cx, int cy, float heading_deg, uint16_t color) {
-  constexpr float kDegToRad = 0.01745329252f;
-  const float rad = heading_deg * kDegToRad;
-  const float sin_h = sinf(rad);
-  const float cos_h = cosf(rad);
-
-  int tip_x = 0;
-  int tip_y = 0;
-  noseTip(cx, cy, heading_deg, &tip_x, &tip_y);
-
-  const int base_x =
-      cx - static_cast<int>(lroundf(sin_h * static_cast<float>(radar::kAircraftTailLenPx)));
-  const int base_y =
-      cy + static_cast<int>(lroundf(cos_h * static_cast<float>(radar::kAircraftTailLenPx)));
-
-  const int wing_x = static_cast<int>(lroundf(cos_h * radar::kAircraftTailHalfPx));
-  const int wing_y = static_cast<int>(lroundf(sin_h * radar::kAircraftTailHalfPx));
-
-  s_draw->fillTriangle(tip_x, tip_y, base_x + wing_x, base_y + wing_y,
-                       base_x - wing_x, base_y - wing_y, color);
-}
-
-void drawSpeedVector(int cx, int cy, float heading_deg, float track_deg,
-                     float gs_knots, uint16_t color) {
-  const int len = speedLineLengthPx(gs_knots);
-  if (len <= 0) {
-    return;
-  }
-
-  int tip_x = 0;
-  int tip_y = 0;
-  noseTip(cx, cy, heading_deg, &tip_x, &tip_y);
-
-  constexpr float kDegToRad = 0.01745329252f;
-  const float rad = track_deg * kDegToRad;
-  int ex = tip_x + static_cast<int>(lroundf(sinf(rad) * len));
-  int ey = tip_y - static_cast<int>(lroundf(cosf(rad) * len));
-  clipPointToOuterRing(tip_x, tip_y, &ex, &ey);
-  if (ex == tip_x && ey == tip_y) {
-    return;
-  }
-  s_draw->drawWideLine(tip_x, tip_y, ex, ey, radar::kAircraftTrackLineHalfWidth,
-                       color);
-}
-
-void applyTagStyle() {
-  if (s_tag_use_vlw) {
-    displayFontSetSmoothSize(*s_draw, s_tag_vlw_size);
-  } else {
-    displayFontSetBitmap(*s_draw, s_tag_gfx);
-  }
-}
-
-int measureTagBlockWidth(const services::adsb::Aircraft& plane) {
-  applyTagStyle();
-  int max_w = 0;
-  if (plane.callsign[0] != '\0') {
-    const int w = s_draw->textWidth(plane.callsign);
-    if (w > max_w) {
-      max_w = w;
-    }
-  }
-  if (plane.type[0] != '\0') {
-    const int w = s_draw->textWidth(plane.type);
-    if (w > max_w) {
-      max_w = w;
-    }
-  }
-  if (plane.alt[0] != '\0') {
-    const int w = s_draw->textWidth(plane.alt);
-    if (w > max_w) {
-      max_w = w;
-    }
-  }
-  return max_w;
-}
-
-void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane) {
-  initTagLabelMetrics();
-  applyTagStyle();
-
-  const int line_h = s_draw->fontHeight();
-  const int block_w = measureTagBlockWidth(plane);
-  const int block_h = line_h * 3;
-  int ly = y - block_h / 2;
-
-  const int symbol_half =
-      radar::kAircraftNoseLenPx + radar::kAircraftTailHalfPx;
-  // West (left): tag toward center on the right; east (right): tag on the left.
-  const bool tag_on_right = x < radar::kCenterX;
-  int anchor_x = 0;
-  if (tag_on_right) {
-    anchor_x = x + symbol_half + radar::kAircraftLabelGapPx;
-    anchor_x = std::min(anchor_x, radar::kSize - block_w - 1);
-    s_draw->setTextDatum(textdatum_t::top_left);
-  } else {
-    anchor_x = x - symbol_half - radar::kAircraftLabelGapPx;
-    anchor_x = std::max(anchor_x, block_w + 1);
-    s_draw->setTextDatum(textdatum_t::top_right);
-  }
-  ly = std::max(1, std::min(ly, radar::kSize - block_h - 1));
-
-  if (plane.callsign[0] != '\0') {
-    s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-    s_draw->drawString(plane.callsign, anchor_x, ly);
-  }
-  ly += line_h;
-
-  if (plane.type[0] != '\0') {
-    s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
-    s_draw->drawString(plane.type, anchor_x, ly);
-  }
-  ly += line_h;
-
-  if (plane.alt[0] != '\0') {
-    s_draw->setTextColor(radar::kColorTagAltitude, radar::kColorBackground);
-    s_draw->drawString(plane.alt, anchor_x, ly);
-  }
 }
 
 struct AircraftDrawItem {
@@ -526,7 +300,6 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
   }
 }
 
-#ifdef PLANE_RADAR_DUAL
 /** Plane seen from above, nose along heading_deg. */
 void drawPlaneIcon(int cx, int cy, float heading_deg, float scale, uint16_t color) {
   const float s = sinf(heading_deg * kDegToRad) * scale;
@@ -544,7 +317,104 @@ void drawPlaneIcon(int cx, int cy, float heading_deg, float scale, uint16_t colo
   stroke(0, 7, 3, 9, 0.7f);
 }
 
-/** The aircraft on the other screen stands out; the rest stay dim and unlabelled. */
+struct LabelLine {
+  char text[24];
+  int height;
+  float vlw_size;
+  uint16_t color;
+};
+
+void applyLabelFont(const LabelLine& line) {
+  if (displayFontIsSmooth()) {
+    displayFontSetSmoothSize(*s_draw, line.vlw_size);
+  } else {
+    displayFontSetBitmap(*s_draw, &fonts::FreeSansBold9pt7b);
+  }
+}
+
+/**
+ * Text for the highlighted aircraft. The callsign is enough when a second screen
+ * carries the details; a single screen adds type and altitude.
+ */
+void drawFocusLabel(const services::adsb::Aircraft& p, int x, int y, int circle_r,
+                    uint16_t alt_color) {
+  constexpr int kNameH = 17;
+  static float name_size = 0.0f;
+  if (displayFontIsSmooth() && name_size == 0.0f) {
+    name_size = findVlwSizeForHeight(kNameH);
+  }
+  LabelLine lines[3] = {};
+  size_t count = 0;
+  lines[count++] = {{}, kNameH, name_size, radar::kColorLabel};
+  strlcpy(lines[0].text, p.callsign, sizeof(lines[0].text));
+  int arrow_line = -1;
+#ifndef PLANE_RADAR_DUAL
+  constexpr int kDetailH = 14;
+  static float detail_size = 0.0f;
+  if (displayFontIsSmooth() && detail_size == 0.0f) {
+    detail_size = findVlwSizeForHeight(kDetailH);
+  }
+  if (p.type[0] != '\0') {
+    lines[count] = {{}, kDetailH, detail_size, flight::palette().muted};
+    strlcpy(lines[count++].text, flight::typeName(p.type), sizeof(lines[0].text));
+  }
+  if (p.alt[0] != '\0') {
+    if (std::abs(static_cast<int>(p.climb_fpm)) >= config::kClimbArrowMinFpm) {
+      arrow_line = static_cast<int>(count);
+    }
+    lines[count] = {{}, kDetailH, detail_size, alt_color};
+    strlcpy(lines[count++].text, p.alt, sizeof(lines[0].text));
+  }
+#else
+  (void)alt_color;
+#endif
+
+  int block_h = 0;
+  int half_w = 0;
+  for (size_t i = 0; i < count; ++i) {
+    applyLabelFont(lines[i]);
+    block_h += lines[i].height;
+    const int arrow_w = static_cast<int>(i) == arrow_line ? 14 : 0;
+    half_w = std::max<int>(half_w, (s_draw->textWidth(lines[i].text) + arrow_w) / 2 + 2);
+  }
+
+  // On the side away from the middle, unless that runs into the N or range label.
+  constexpr int kTopLimit = 22;
+  constexpr int kBottomLimit = 210;
+  const int offset = circle_r + 2;
+  const bool above = y < radar::kCenterY ? y - offset - block_h >= kTopLimit
+                                         : y + offset + block_h > kBottomLimit;
+  const int top = above ? y - offset - block_h : y + offset;
+  // Keep the block's widest corners inside the round edge.
+  const float dy = static_cast<float>(std::max(std::abs(top - radar::kCenterY),
+                                               std::abs(top + block_h - radar::kCenterY)));
+  const int max_dx = std::max(
+      0, static_cast<int>(sqrtf(std::max(0.0f, 114.0f * 114.0f - dy * dy))) - half_w);
+  const int cx =
+      std::max(radar::kCenterX - max_dx, std::min(x, radar::kCenterX + max_dx));
+
+  s_draw->fillRect(cx - half_w, top, half_w * 2, block_h, radar::kColorBackground);
+  s_draw->setTextDatum(textdatum_t::middle_center);
+  int line_y = top;
+  for (size_t i = 0; i < count; ++i) {
+    const LabelLine& line = lines[i];
+    const int mid_y = line_y + line.height / 2;
+    int text_x = cx;
+    applyLabelFont(line);
+    if (static_cast<int>(i) == arrow_line) {
+      text_x += 7;
+      const int ax = text_x - s_draw->textWidth(line.text) / 2 - 8;
+      const int dir = p.climb_fpm > 0 ? -1 : 1;
+      s_draw->fillTriangle(ax, mid_y + 4 * dir, ax - 4, mid_y - 3 * dir, ax + 4,
+                           mid_y - 3 * dir, radar::kColorLabel);
+    }
+    s_draw->setTextColor(line.color, radar::kColorBackground);
+    s_draw->drawString(line.text, text_x, mid_y);
+    line_y += line.height;
+  }
+}
+
+/** One aircraft stands out (on dual builds, the one on the other screen); the rest stay dim and unlabelled. */
 void drawFocusStyle(const services::adsb::Aircraft* planes,
                     const AircraftDrawItem* items, size_t count) {
   const char* focus_id = infoFocusId();
@@ -586,30 +456,7 @@ void drawFocusStyle(const services::adsb::Aircraft* planes,
     s_draw->drawCircle(x, y, kCircleR - 1, color);
     drawPlaneIcon(x, y, p.nose_deg, 1.2f, color);
 
-    static float label_size = 0.0f;
-    if (displayFontIsSmooth()) {
-      if (label_size == 0.0f) {
-        label_size = findVlwSizeForHeight(17);
-      }
-      displayFontSetSmoothSize(*s_draw, label_size);
-    } else {
-      displayFontSetBitmap(*s_draw, &fonts::FreeSansBold9pt7b);
-    }
-    // Label on the side away from the middle unless that runs off the round edge.
-    const int h = s_draw->fontHeight();
-    const int half_w = s_draw->textWidth(p.callsign) / 2 + 2;
-    const int gap = kCircleR + h / 2 + 2;
-    const bool above = y < radar::kCenterY ? y - gap >= 40 : y + gap > 200;
-    const int ly = above ? y - gap : y + gap;
-    const float dy = static_cast<float>(ly - radar::kCenterY);
-    const int max_dx =
-        std::max(0, static_cast<int>(sqrtf(std::max(0.0f, 114.0f * 114.0f - dy * dy))) - half_w);
-    const int lx = std::max(radar::kCenterX - max_dx,
-                            std::min(x, radar::kCenterX + max_dx));
-    s_draw->setTextDatum(textdatum_t::middle_center);
-    s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-    s_draw->fillRect(lx - half_w, ly - h / 2, half_w * 2, h, radar::kColorBackground);
-    s_draw->drawString(p.callsign, lx, ly);
+    drawFocusLabel(p, x, y, kCircleR, color);
   }
 
   if (alert) {
@@ -620,8 +467,6 @@ void drawFocusStyle(const services::adsb::Aircraft* planes,
     }
   }
 }
-#endif  // PLANE_RADAR_DUAL
-
 void drawAircraft() {
   initLabelMetrics();
 
@@ -673,32 +518,12 @@ void drawAircraft() {
 
   sortBeyondDotsFarFirst(dots, dot_count);
   for (size_t d = 0; d < dot_count; ++d) {
-#ifdef PLANE_RADAR_DUAL
-    const uint16_t color =
-        flight::altitudeColor(planes[dots[d].index].alt_ft, false);
-#else
-    const uint16_t color = radar::kColorAircraft;
-#endif
-    drawBeyondRingDot(dots[d].x, dots[d].y, color);
+    drawBeyondRingDot(dots[d].x, dots[d].y,
+                      flight::altitudeColor(planes[dots[d].index].alt_ft, false));
   }
 
   sortDrawItemsFarFirst(items, draw_count);
-#ifdef PLANE_RADAR_DUAL
   drawFocusStyle(planes, items, draw_count);
-#else
-  for (size_t d = 0; d < draw_count; ++d) {
-    const size_t i = items[d].index;
-    const int x = items[d].x;
-    const int y = items[d].y;
-    drawSpeedVector(x, y, planes[i].nose_deg, planes[i].track_deg,
-                    planes[i].gs_knots, radar::kColorTrackVector);
-    drawHeadingTriangle(x, y, planes[i].nose_deg, radar::kColorAircraft);
-  }
-  for (size_t d = 0; d < draw_count; ++d) {
-    const size_t i = items[d].index;
-    drawAircraftTag(items[d].x, items[d].y, planes[i]);
-  }
-#endif
 }
 
 void applyCardinalStyle() {
@@ -724,74 +549,8 @@ void drawCardinalLabel(const char* text, int x, int y, textdatum_t datum) {
   s_draw->drawString(text, x, y);
 }
 
-void drawScaleLabelWithBackground(const char* text, int x, int y) {
-  applyScaleStyle();
-  s_draw->setTextDatum(textdatum_t::middle_right);
-
-  const int tw = s_draw->textWidth(text);
-  const int th = s_draw->fontHeight();
-  constexpr int kPadX = 3;
-  constexpr int kPadY = 2;
-
-  const int left = x - tw - kPadX;
-  const int top = y - th / 2 - kPadY;
-
-  s_draw->fillRect(left, top, tw + kPadX * 2, th + kPadY * 2,
-                   radar::kColorBackground);
-  s_draw->setTextColor(radar::kColorGrid, radar::kColorBackground);
-  s_draw->drawString(text, x, y);
-}
-
-void drawGridRing(int cx, int cy, int r, uint16_t color) {
-  if (r <= 0) {
-    return;
-  }
-  const int thickness =
-      std::max(1, static_cast<int>(radar::kGridStrokeHalfWidth * 2.0f));
-  for (int i = 0; i < thickness && r - i > 0; ++i) {
-    s_draw->drawCircle(cx, cy, r - i, color);
-  }
-}
-
-void drawRings(int cx, int cy, int outer_radius) {
-  for (int i = 1; i <= radar::kRingCount; ++i) {
-    const int r = (outer_radius * i) / radar::kRingCount;
-    drawGridRing(cx, cy, r, radar::kColorGrid);
-  }
-}
-
-void drawCrosshairs(int cx, int cy, int radius, uint16_t color) {
-  s_draw->drawWideLine(cx, cy - radius, cx, cy + radius,
-                       radar::kGridStrokeHalfWidth, color);
-  s_draw->drawWideLine(cx - radius, cy, cx + radius, cy,
-                       radar::kGridStrokeHalfWidth, color);
-}
-
 void drawCenterDot(int cx, int cy) {
   s_draw->fillSmoothCircle(cx, cy, radar::kCenterDotRadius, radar::kColorCenter);
-}
-
-void drawCardinalLabels() {
-  const int cx = radar::kCenterX;
-  const int cy = radar::kCenterY;
-  const int edge = radar::kSize - 1;
-
-  drawCardinalLabel("N", cx, radar::kCardinalNorthOffsetY, textdatum_t::top_center);
-  drawCardinalLabel("S", cx, edge + radar::kCardinalSouthOffsetY,
-                    textdatum_t::bottom_center);
-  drawCardinalLabel("W", 0, cy, textdatum_t::middle_left);
-  drawCardinalLabel("E", edge, cy, textdatum_t::middle_right);
-}
-
-int scaleLabelAnchorX(int cx, int outer_radius) {
-  return cx + outer_radius - radar::kScaleGapFromOuterRing;
-}
-
-void drawScaleLabel(int cx, int cy, int outer_radius) {
-  char scale_label[12];
-  radar::formatCurrentRing3Label(scale_label, sizeof(scale_label));
-  drawScaleLabelWithBackground(scale_label,
-                               scaleLabelAnchorX(cx, outer_radius), cy);
 }
 
 template <typename Gfx>
@@ -803,7 +562,6 @@ void drawStaticGrid(Gfx& gfx) {
   const int cy = radar::kCenterY;
   const int grid_r = radar::kGridOuterRadius;
 
-#ifdef PLANE_RADAR_DUAL
   initPalette();
   gfx.fillScreen(radar::kColorBackground);
   const int label_r = grid_r * 3 / 4;  // the ring the range label refers to
@@ -824,18 +582,6 @@ void drawStaticGrid(Gfx& gfx) {
   gfx.setTextColor(flight::palette().muted, radar::kColorBackground);
   gfx.drawString(range, cx, cy + label_r);
   gfx.setTextDatum(textdatum_t::top_left);
-  return;
-#endif
-
-  gfx.fillScreen(radar::kColorBackground);
-  drawRings(cx, cy, grid_r);
-  drawCrosshairs(cx, cy, grid_r, radar::kColorGrid);
-  initPalette();
-  runway::drawLargeAirportRunways(gfx);
-  drawCenterDot(cx, cy);
-  drawCardinalLabels();
-  drawScaleLabel(cx, cy, grid_r);
-  gfx.setTextDatum(textdatum_t::top_left);
 }
 
 bool ensureFrameSprite() {
@@ -855,8 +601,19 @@ bool ensureFrameSprite() {
 // sprite, then blit it to the panel in a single pushSprite. Because the panel
 // is updated in one pass, labels never show an erase/redraw gap — no flicker.
 void renderFrame() {
-  drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
-  {
+#ifdef PLANE_RADAR_DUAL
+  constexpr bool show_clock = false;  // the other screen has it
+#else
+  infoUpdate();
+  const bool peeking =
+      s_peek_since_ms != 0 && millis() - s_peek_since_ms < config::kRangePeekMs;
+  const bool show_clock = infoSkyIsQuiet() && !peeking;
+  if (show_clock) {
+    infoDrawClock(s_frame);
+  }
+#endif
+  if (!show_clock) {
+    drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
     const DrawScope scope(s_frame);
     drawAircraft();
   }
@@ -873,6 +630,8 @@ void renderFrame() {
 }
 
 }  // namespace
+
+void radarDisplayPeek() { s_peek_since_ms = millis(); }
 
 void radarDisplayDraw() {
   initPalette();

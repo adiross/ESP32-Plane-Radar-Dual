@@ -10,6 +10,7 @@
 #include "config.h"
 #include "services/adsb_client.h"
 #include "services/radar_location.h"
+#include "ui/radar_display.h"
 #include "ui/radar_range.h"
 
 namespace ui::demo {
@@ -78,6 +79,8 @@ void poll() {
       s_night = !s_night;
     } else if (c == 'w') {
       s_wifi_lost = !s_wifi_lost;
+    } else if (c == 'p') {
+      radarDisplayPeek();
     } else if (c == 's') {
       s_shot_radar = s_shot_info = true;
     }
